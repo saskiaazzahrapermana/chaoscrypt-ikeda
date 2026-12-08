@@ -20,6 +20,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 import chaos_analysis as ca  # noqa: E402
 import chaos_core as core  # noqa: E402
+import chaoscrypt_v2 as v2  # noqa: E402
 from chaos_core import Key  # noqa: E402
 
 # ----------------------------------------------------------------------
@@ -72,7 +73,7 @@ h3, h4 {{ color: {C['text']}; }}
 </style>
 """, unsafe_allow_html=True)
 
-MAX_SIDE_ENC = 2000
+MAX_SIDE_ENC = 1600
 MAX_SIDE_ANALYSIS = 192
 DEFAULT_KEY = ("0.8", "0.1", "0.1")
 
@@ -134,19 +135,25 @@ def cached_newton_history(u, x, y):
 
 
 @st.cache_data(show_spinner=False)
-def cached_compare(arr_bytes, shape, u_list, mu, x0, y0):
+def cached_compare(arr_bytes, shape, u_list, mu, x0, y0, method):
     arr = np.frombuffer(arr_bytes, dtype=np.uint8).reshape(shape)
-    return ca.compare_across_u(arr, list(u_list), Key(mu, x0, y0), delta=1e-10)
+    return ca.compare_across_u(arr, list(u_list), Key(mu, x0, y0), delta=1e-10, method=method)
 
 
 @st.cache_data(show_spinner=False)
-def cached_key_sensitivity(arr_bytes, shape, mu, x0, y0):
+def cached_key_sensitivity(arr_bytes, shape, mu, x0, y0, method):
     arr = np.frombuffer(arr_bytes, dtype=np.uint8).reshape(shape)
-    return ca.key_sensitivity(arr, Key(mu, x0, y0))
+    return ca.key_sensitivity(arr, Key(mu, x0, y0), method=method)
 
 
-def run_process(mode, data, key):
-    """Jalankan core.process_image lewat berkas sementara. Kembalikan (Result, bytes PNG hasil)."""
+@st.cache_data(show_spinner=False)
+def cached_methods(arr_bytes, shape, mu, x0, y0):
+    arr = np.frombuffer(arr_bytes, dtype=np.uint8).reshape(shape)
+    return ca.compare_methods(arr, Key(mu, x0, y0))
+
+
+def run_process(mode, data, key, method):
+    """Jalankan proses lewat berkas sementara. Kembalikan (Result, bytes PNG hasil, catatan)."""
     img = Image.open(io.BytesIO(data))
     note = None
     if mode == "encrypt" and max(img.size) > MAX_SIDE_ENC:
@@ -156,7 +163,8 @@ def run_process(mode, data, key):
     with tempfile.TemporaryDirectory() as d:
         inp, out = os.path.join(d, "in.png"), os.path.join(d, "out.png")
         img.convert("RGB").save(inp)
-        res = core.process_image(mode, inp, out, key)
+        fn = v2.process_image_v2 if method == "diperkuat" else core.process_image
+        res = fn(mode, inp, out, key)
         with open(res.out_path, "rb") as fh:
             out_bytes = fh.read()
     return res, out_bytes, note
@@ -208,6 +216,14 @@ with st.sidebar:
     mode_label = st.radio("Mode", ["Enkripsi", "Dekripsi"], horizontal=True, label_visibility="collapsed")
     mode = "encrypt" if mode_label == "Enkripsi" else "decrypt"
 
+    sec("METODE")
+    method_label = st.radio("Metode", ["Diperkuat (UAS)", "Dasar (UTS)"], label_visibility="collapsed",
+                            help="Diperkuat: nonce + permutasi + difusi, semua dari Ikeda Map. "
+                                 "Dasar: XOR dengan keystream Ikeda (versi UTS).")
+    method = "diperkuat" if method_label.startswith("Diperkuat") else "dasar"
+    st.markdown('<div class="status">Dekripsi harus memakai metode yang <b>sama</b> dengan saat enkripsi.</div>',
+                unsafe_allow_html=True)
+
     sec("JENIS DATA")
     st.radio("Jenis data", ["Gambar", "Suara", "Video"], horizontal=True, label_visibility="collapsed",
              disabled=True, help="Versi web baru mendukung gambar. Suara dan video menyusul.")
@@ -247,7 +263,7 @@ with st.sidebar:
         else:
             with st.spinner("Memproses..."):
                 try:
-                    res, out_bytes, note = run_process(mode, up.getvalue(), key)
+                    res, out_bytes, note = run_process(mode, up.getvalue(), key, method)
                     st.session_state["res"] = (res, out_bytes, mode, key, note)
                 except Exception as e:  # tampilkan pesan ramah
                     st.error(f"Gagal memproses: {e}")
@@ -403,7 +419,7 @@ with tab_chaos:
 
         st.markdown("**4. Sensitivitas kunci:** enkripsi dengan kunci benar, dekripsi dengan kunci yang digeser "
                     "sedikit (δ). Berhasil hanya jika semua piksel kembali benar.")
-        rows = cached_key_sensitivity(test_arr.tobytes(), test_arr.shape, key.mu, key.x0, key.y0)
+        rows = cached_key_sensitivity(test_arr.tobytes(), test_arr.shape, key.mu, key.x0, key.y0, method)
         sdf = pd.DataFrame(rows)
         sdf["delta"] = sdf["delta"].map(lambda v: f"{v:.0e}")
         sdf["dekripsi_berhasil"] = sdf["dekripsi_berhasil"].map({True: "berhasil", False: "GAGAL"})
@@ -411,9 +427,14 @@ with tab_chaos:
                                   "UACI_vs_asli_%": "UACI vs asli (%)", "dekripsi_berhasil": "dekripsi"})
         st.dataframe(sdf.style.format({"piksel benar (%)": "{:.2f}", "NPCR vs asli (%)": "{:.2f}",
                                        "UACI vs asli (%)": "{:.2f}"}), hide_index=True)
-        pn, pu = ca.plaintext_sensitivity(test_arr, key)
-        st.caption(f"Sensitivitas terhadap citra asli (ubah 1 piksel): NPCR = {pn:.4f}%, UACI = {pu:.6f}%. "
-                   "Hampir nol karena cipher XOR tidak punya difusi; ini keterbatasan metode, bukan kesalahan hitung.")
+        pn, pu = ca.plaintext_sensitivity(test_arr, key, method)
+        if method == "dasar":
+            st.caption(f"Sensitivitas terhadap citra asli (ubah 1 piksel): NPCR = {pn:.4f}%, UACI = {pu:.6f}%. "
+                       "Hampir nol karena cipher XOR tidak punya difusi. Ini keterbatasan metode dasar; "
+                       "metode diperkuat memperbaikinya (lihat tabel perbandingan metode).")
+        else:
+            st.caption(f"Sensitivitas terhadap citra asli (ubah 1 piksel): NPCR = {pn:.2f}%, UACI = {pu:.2f}% "
+                       "(ideal 99,61% dan 33,46%): difusi membuat satu piksel memengaruhi seluruh citra sandi.")
 
         st.markdown("**5. Hubungan chaos dan kualitas enkripsi:** metrik di beberapa nilai mu")
         u_text = st.text_input("Daftar nilai mu (pisahkan dengan koma)", "0.60, 0.70, 0.80, 0.85, 0.90, 0.95, 1.00")
@@ -425,18 +446,24 @@ with tab_chaos:
         if not u_list or bad:
             st.error("Isi daftar mu dengan angka 0 < mu ≤ 1, dipisah koma.")
         else:
-            cdf = pd.DataFrame(cached_compare(test_arr.tobytes(), test_arr.shape, u_list, key.mu, key.x0, key.y0))
+            cdf = pd.DataFrame(cached_compare(test_arr.tobytes(), test_arr.shape, u_list, key.mu, key.x0, key.y0, method))
             show = cdf.rename(columns={"u": "mu", "lyapunov_1": "λ₁", "entropi": "entropi", "corr_H": "korelasi H",
                                        "corr_V": "korelasi V", "corr_D": "korelasi D",
-                                       "NPCR_%": "NPCR (%)", "UACI_%": "UACI (%)"})
+                                       "NPCR_%": "NPCR kunci (%)", "UACI_%": "UACI kunci (%)",
+                                       "NPCR_citra_%": "NPCR citra (%)", "UACI_citra_%": "UACI citra (%)"})
             show = show[["mu", "λ₁", "perilaku", "entropi", "korelasi H", "korelasi V", "korelasi D",
-                         "NPCR (%)", "UACI (%)"]]
+                         "NPCR kunci (%)", "UACI kunci (%)", "NPCR citra (%)", "UACI citra (%)"]]
             st.dataframe(show.style.format({"mu": "{:.3f}", "λ₁": "{:+.4f}", "entropi": "{:.4f}",
                                             "korelasi H": "{:+.4f}", "korelasi V": "{:+.4f}",
-                                            "korelasi D": "{:+.4f}", "NPCR (%)": "{:.4f}", "UACI (%)": "{:.4f}"}),
+                                            "korelasi D": "{:+.4f}", "NPCR kunci (%)": "{:.4f}",
+                                            "UACI kunci (%)": "{:.4f}", "NPCR citra (%)": "{:.4f}",
+                                            "UACI citra (%)": "{:.4f}"}),
                          hide_index=True)
-            st.caption("NPCR/UACI diukur antara dua citra sandi dari kunci yang x0-nya hanya berbeda 10⁻¹⁰. "
-                       "Ideal: entropi = 8, korelasi ≈ 0, NPCR ≈ 99,61%, UACI ≈ 33,46%.")
+            st.caption(f"Metode: {method}. NPCR/UACI kunci: antara dua citra sandi dari kunci yang x0-nya berbeda "
+                       "10⁻¹⁰. NPCR/UACI citra: antara citra sandi dari citra asli yang beda 1 piksel. "
+                       "Ideal: entropi = 8, korelasi ≈ 0, NPCR ≈ 99,61%, UACI ≈ 33,46%. "
+                       "Pada mu non-chaos (λ₁ < 0), NPCR/UACI kunci bisa mendekati 0: kunci salah masih "
+                       "bisa mendekripsi.")
             fig, ax = plt.subplots(1, 3, figsize=(10, 3), constrained_layout=True)
             ax[0].plot(cdf["u"], cdf["lyapunov_1"], "o-", color=C["accent2"])
             ax[0].axhline(0, color=C["danger"], lw=0.8)
@@ -451,3 +478,15 @@ with tab_chaos:
                 a.set_xlabel("mu")
             st.pyplot(fig)
             plt.close(fig)
+
+        st.markdown("**6. Perbandingan metode dasar (UTS) vs diperkuat (UAS)** pada kunci saat ini")
+        mdf = pd.DataFrame(cached_methods(test_arr.tobytes(), test_arr.shape, key.mu, key.x0, key.y0))
+        mdf = mdf.rename(columns={"metode": "metode", "entropi": "entropi", "corr_H": "korelasi H",
+                                  "corr_V": "korelasi V", "corr_D": "korelasi D",
+                                  "NPCR_kunci_%": "NPCR kunci (%)", "UACI_kunci_%": "UACI kunci (%)",
+                                  "NPCR_citra_%": "NPCR citra (%)", "UACI_citra_%": "UACI citra (%)",
+                                  "piksel_benar_kunci_salah_%": "piksel benar, kunci salah 1e-10 (%)"})
+        st.dataframe(mdf.style.format({c: "{:.4f}" for c in mdf.columns if c != "metode"}), hide_index=True)
+        st.caption("Metode dasar unggul pada sensitivitas kunci tetapi gagal pada sensitivitas citra "
+                   "(NPCR/UACI citra ≈ 0). Metode diperkuat memenuhi kedua-duanya, dan sumber acaknya "
+                   "tetap Ikeda Map.")

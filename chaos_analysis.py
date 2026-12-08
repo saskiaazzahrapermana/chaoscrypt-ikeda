@@ -237,19 +237,32 @@ def npcr_uaci(c1, c2):
     return npcr, uaci
 
 
+METHODS = ("dasar", "diperkuat")
+
+
+def cipher_fns(method="dasar"):
+    """(fungsi enkripsi, fungsi dekripsi) untuk metode 'dasar' (XOR, UTS) atau 'diperkuat'
+    (nonce + permutasi + difusi, chaoscrypt_v2). Keduanya mengambil/ mengembalikan array ber-shape sama."""
+    if method == "dasar":
+        return xor_cipher, xor_cipher
+    import chaoscrypt_v2 as v2
+    return (lambda a, k: v2.encrypt_core(a, k)), (lambda c, k: v2.decrypt_core(c, k))
+
+
 def key_sensitivity(arr, key: Key, deltas=(1e-6, 1e-10, 1e-12, 1e-14, 1e-16),
-                    params=("x0", "y0", "mu")):
+                    params=("x0", "y0", "mu"), method="dasar"):
     """Enkripsi dengan kunci benar, dekripsi dengan kunci yang digeser sedikit.
 
     Tiap baris: parameter, delta, % piksel yang kembali benar, NPCR terhadap citra asli,
     dan apakah dekripsi berhasil identik.
     """
-    cipher = xor_cipher(arr, key)
+    enc, dec_fn = cipher_fns(method)
+    cipher = enc(arr, key)
     rows = []
     for p in params:
         for d in deltas:
             wrong = replace(key, **{p: getattr(key, p) + d})
-            dec = xor_cipher(cipher, wrong)
+            dec = dec_fn(cipher, wrong)
             same = float((dec == arr).mean() * 100.0)
             npcr, uaci = npcr_uaci(dec, arr)
             rows.append({"parameter": p, "delta": d, "piksel_benar_%": same,
@@ -258,7 +271,7 @@ def key_sensitivity(arr, key: Key, deltas=(1e-6, 1e-10, 1e-12, 1e-14, 1e-16),
     return rows
 
 
-def plaintext_sensitivity(arr, key: Key):
+def plaintext_sensitivity(arr, key: Key, method="dasar"):
     """Ubah SATU piksel citra asli, enkripsi keduanya dengan kunci sama, bandingkan.
 
     Pada cipher aliran XOR hasilnya ~0 %: ini keterbatasan bawaan (tidak ada difusi),
@@ -267,7 +280,8 @@ def plaintext_sensitivity(arr, key: Key):
     mod = arr.copy()
     h, w = arr.shape[:2]
     mod[h // 2, w // 2, 0] ^= 1
-    return npcr_uaci(xor_cipher(arr, key), xor_cipher(mod, key))
+    enc, _ = cipher_fns(method)
+    return npcr_uaci(enc(arr, key), enc(mod, key))
 
 
 def image_metrics(plain, cipher):
@@ -289,23 +303,45 @@ def image_metrics(plain, cipher):
 # ----------------------------------------------------------------------
 
 
-def compare_across_u(arr, u_list, base_key: Key, delta=1e-10):
+def compare_across_u(arr, u_list, base_key: Key, delta=1e-10, method="dasar"):
     """Untuk tiap u: Lyapunov, regime, entropi, korelasi, NPCR & UACI sensitivitas kunci.
 
     NPCR/UACI dihitung antara dua citra sandi dari kunci yang x0-nya berbeda `delta`.
     """
+    enc, _ = cipher_fns(method)
     lams = lyapunov_spectrum(np.asarray(u_list, dtype=float))
     rows = []
     for u, lam in zip(u_list, lams):
         key = replace(base_key, mu=float(u))
-        c1 = xor_cipher(arr, key)
-        c2 = xor_cipher(arr, replace(key, x0=key.x0 + delta))
+        c1 = enc(arr, key)
+        c2 = enc(arr, replace(key, x0=key.x0 + delta))
         npcr, uaci = npcr_uaci(c1, c2)
+        npcr_p, uaci_p = plaintext_sensitivity(arr, key, method)
         m = image_metrics(arr, c1)
         rows.append({"u": float(u), "lyapunov_1": float(lam[0]), "lyapunov_2": float(lam[1]),
                      "perilaku": regime(lam[0]), "entropi": m["entropi_sandi"],
                      "corr_H": m["corr_H_sandi"], "corr_V": m["corr_V_sandi"],
-                     "corr_D": m["corr_D_sandi"], "NPCR_%": npcr, "UACI_%": uaci})
+                     "corr_D": m["corr_D_sandi"], "NPCR_%": npcr, "UACI_%": uaci,
+                     "NPCR_citra_%": npcr_p, "UACI_citra_%": uaci_p})
+    return rows
+
+
+def compare_methods(arr, key: Key, delta=1e-10):
+    """Metode dasar (UTS) vs diperkuat (UAS) pada kunci yang sama."""
+    rows = []
+    for method in METHODS:
+        enc, dec = cipher_fns(method)
+        c = enc(arr, key)
+        c_k = enc(arr, replace(key, x0=key.x0 + delta))
+        npcr_k, uaci_k = npcr_uaci(c, c_k)
+        npcr_p, uaci_p = plaintext_sensitivity(arr, key, method)
+        wrong = dec(c, replace(key, x0=key.x0 + delta))
+        m = image_metrics(arr, c)
+        rows.append({"metode": method, "entropi": m["entropi_sandi"], "corr_H": m["corr_H_sandi"],
+                     "corr_V": m["corr_V_sandi"], "corr_D": m["corr_D_sandi"],
+                     "NPCR_kunci_%": npcr_k, "UACI_kunci_%": uaci_k,
+                     "NPCR_citra_%": npcr_p, "UACI_citra_%": uaci_p,
+                     "piksel_benar_kunci_salah_%": float((wrong == arr).mean() * 100.0)})
     return rows
 
 
