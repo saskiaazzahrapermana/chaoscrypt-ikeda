@@ -26,12 +26,12 @@ from chaos_core import Key  # noqa: E402
 # ----------------------------------------------------------------------
 # TEMA (palet sama dengan aplikasi Tkinter UTS)
 # ----------------------------------------------------------------------
-C = dict(bg="#0e1220", panel="#151b2e", card="#1c2440", line="#2a3558",
-         text="#e8ebf5", muted="#8f98b3", accent="#7c6cff", accent_hi="#9486ff",
-         accent2="#19d3b0", danger="#ff5c7a", warn="#ffb454")
+C = dict(bg="#ffffff", panel="#f3f4fa", card="#e9ebf6", line="#cfd4ea",
+         text="#1b2038", muted="#5b6482", accent="#6a5af9", accent_hi="#5646e0",
+         accent2="#0b8f7a", danger="#c81e4d", warn="#a35a00")
 
 matplotlib.rcParams.update({
-    "figure.facecolor": C["bg"], "axes.facecolor": C["card"],
+    "figure.facecolor": C["bg"], "axes.facecolor": "#f7f8fc",
     "axes.edgecolor": C["line"], "axes.labelcolor": C["muted"],
     "axes.titlecolor": C["text"], "xtick.color": C["muted"],
     "ytick.color": C["muted"], "text.color": C["text"],
@@ -44,36 +44,32 @@ st.set_page_config(page_title="ChaosCrypt - Ikeda Map", page_icon="🔐", layout
 st.markdown(f"""
 <style>
 .stApp {{ background: {C['bg']}; color: {C['text']}; }}
-header[data-testid="stHeader"] {{ background: {C['bg']}; }}
 section[data-testid="stSidebar"] {{ background: {C['panel']}; border-right: 1px solid {C['line']}; min-width: 340px; }}
-.sec {{ color: {C['accent2']}; font-size: .72rem; font-weight: 700; letter-spacing: .08em; margin: 18px 0 6px; }}
+.sec {{ color: {C['accent']}; font-size: .75rem; font-weight: 800; letter-spacing: .08em; margin: 18px 0 6px; }}
 .brand-title {{ font-size: 1.5rem; font-weight: 800; line-height: 1.1; color: {C['text']}; }}
 .brand-sub {{ font-size: .75rem; color: {C['muted']}; }}
-.head {{ font-size: 1.35rem; font-weight: 800; color: {C['text']}; margin: 0; }}
-.headsub {{ font-size: .85rem; color: {C['muted']}; margin-bottom: 10px; }}
+.head {{ font-size: 1.4rem; font-weight: 800; color: {C['text']}; margin: 0; }}
+.headsub {{ font-size: .9rem; color: {C['muted']}; margin-bottom: 10px; }}
 .status {{ font-size: .82rem; color: {C['muted']}; }}
-.status-ok {{ color: {C['accent2']}; font-size: .82rem; }}
-.status-bad {{ color: {C['danger']}; font-size: .82rem; }}
-.placeholder {{ background: {C['card']}; color: {C['muted']}; border-radius: 10px; padding: 90px 20px;
+.status-ok {{ color: {C['accent2']}; font-size: .85rem; font-weight: 600; }}
+.status-bad {{ color: {C['danger']}; font-size: .85rem; font-weight: 600; }}
+.placeholder {{ background: {C['panel']}; color: {C['muted']}; border-radius: 10px; padding: 90px 20px;
                text-align: center; border: 1px dashed {C['line']}; }}
-.edu {{ background: {C['card']}; border-left: 4px solid {C['warn']}; border-radius: 6px; padding: 8px 12px;
-        color: {C['muted']}; font-size: .8rem; margin-bottom: 8px; }}
-div.stButton > button, div.stDownloadButton > button {{
-    background: {C['card']}; color: {C['text']}; border: 0; border-radius: 8px; }}
-div.stButton > button:hover, div.stDownloadButton > button:hover {{ background: {C['line']}; color: {C['text']}; }}
+.edu {{ background: {C['panel']}; border-left: 4px solid {C['warn']}; border-radius: 6px; padding: 8px 12px;
+        color: {C['text']}; font-size: .85rem; margin-bottom: 8px; }}
 div.stButton > button[kind="primary"] {{
-    background: {C['accent']}; color: #fff; font-weight: 700; padding: .7rem 1rem; }}
-div.stButton > button[kind="primary"]:hover {{ background: {C['accent_hi']}; }}
-.stTabs [data-baseweb="tab-list"] {{ background: {C['panel']}; border-radius: 8px 8px 0 0; gap: 0; }}
-.stTabs [data-baseweb="tab"] {{ color: {C['muted']}; font-weight: 700; padding: 10px 18px; }}
-.stTabs [aria-selected="true"] {{ color: {C['accent2']}; background: {C['card']}; }}
-.stTextInput input {{ background: {C['card']}; color: {C['text']}; border: 1px solid {C['line']}; }}
-.stTextInput input:focus {{ border-color: {C['accent']}; }}
-h3, h4 {{ color: {C['text']}; }}
+    background: {C['accent']}; color: #ffffff; font-weight: 700; border: 0; padding: .7rem 1rem; }}
+div.stButton > button[kind="primary"]:hover {{ background: {C['accent_hi']}; color: #ffffff; }}
+.stTabs [data-baseweb="tab"] {{ font-weight: 700; }}
+.stTabs [aria-selected="true"] {{ color: {C['accent']}; }}
 </style>
 """, unsafe_allow_html=True)
 
 MAX_SIDE_ENC = 1600
+MAX_AUDIO_MB = 25
+MAX_VIDEO_MB = 80
+KINDS = {"Gambar": "image", "Suara": "audio", "Video": "video"}
+OUT_EXT = {"image": ("png", "image/png"), "audio": ("wav", "audio/wav"), "video": ("avi", "video/x-msvideo")}
 MAX_SIDE_ANALYSIS = 192
 DEFAULT_KEY = ("0.8", "0.1", "0.1")
 
@@ -104,8 +100,8 @@ def logo_png():
     xs = ((xs - xs.min()) / (xs.max() - xs.min()) * 50 + 4).astype(int)
     ys = (54 - ((ys - ys.min()) / (ys.max() - ys.min()) * 50 + 4)).astype(int)
     img = np.zeros((58, 58, 3), dtype=np.uint8)
-    img[:] = (0x1c, 0x24, 0x40)
-    img[ys.clip(0, 57), xs.clip(0, 57)] = (0x19, 0xd3, 0xb0)
+    img[:] = (0xe9, 0xeb, 0xf6)
+    img[ys.clip(0, 57), xs.clip(0, 57)] = (0x6a, 0x5a, 0xf9)
     buf = io.BytesIO()
     Image.fromarray(img).save(buf, format="PNG")
     return buf.getvalue()
@@ -152,19 +148,23 @@ def cached_methods(arr_bytes, shape, mu, x0, y0):
     return ca.compare_methods(arr, Key(mu, x0, y0))
 
 
-def run_process(mode, data, key, method):
-    """Jalankan proses lewat berkas sementara. Kembalikan (Result, bytes PNG hasil, catatan)."""
-    img = Image.open(io.BytesIO(data))
+def run_process(kind, mode, data, key, method, suffix="", max_frames=30, progress=None):
+    """Jalankan proses lewat berkas sementara. Kembalikan (Result, bytes hasil, catatan)."""
     note = None
-    if mode == "encrypt" and max(img.size) > MAX_SIDE_ENC:
-        img = img.convert("RGB")
-        img.thumbnail((MAX_SIDE_ENC, MAX_SIDE_ENC), Image.LANCZOS)
-        note = f"Gambar dikecilkan ke maksimal {MAX_SIDE_ENC}px pada sisi terpanjang agar server tidak berat."
     with tempfile.TemporaryDirectory() as d:
-        inp, out = os.path.join(d, "in.png"), os.path.join(d, "out.png")
-        img.convert("RGB").save(inp)
-        fn = v2.process_image_v2 if method == "diperkuat" else core.process_image
-        res = fn(mode, inp, out, key)
+        inp = os.path.join(d, "in" + (suffix or ".bin"))
+        out = os.path.join(d, "out")
+        if kind == "image":
+            img = Image.open(io.BytesIO(data)).convert("RGB")
+            if mode == "encrypt" and max(img.size) > MAX_SIDE_ENC:
+                img.thumbnail((MAX_SIDE_ENC, MAX_SIDE_ENC), Image.LANCZOS)
+                note = f"Gambar dikecilkan ke maksimal {MAX_SIDE_ENC}px pada sisi terpanjang agar server tidak berat."
+            inp = os.path.join(d, "in.png")
+            img.save(inp)
+        else:
+            with open(inp, "wb") as fh:
+                fh.write(data)
+        res = v2.process(kind, mode, inp, out, key, method, progress=progress, max_frames=max_frames)
         with open(res.out_path, "rb") as fh:
             out_bytes = fh.read()
     return res, out_bytes, note
@@ -210,7 +210,7 @@ with st.sidebar:
     c_logo, c_title = st.columns([1, 3])
     c_logo.image(logo_png())
     c_title.markdown('<div class="brand-title">ChaosCrypt</div>'
-                     '<div class="brand-sub">Ikeda Map &nbsp;|&nbsp; Enkripsi Citra</div>', unsafe_allow_html=True)
+                     '<div class="brand-sub">Ikeda Map &nbsp;|&nbsp; Enkripsi Multimedia</div>', unsafe_allow_html=True)
 
     sec("MODE")
     mode_label = st.radio("Mode", ["Enkripsi", "Dekripsi"], horizontal=True, label_visibility="collapsed")
@@ -225,10 +225,8 @@ with st.sidebar:
                 unsafe_allow_html=True)
 
     sec("JENIS DATA")
-    st.radio("Jenis data", ["Gambar", "Suara", "Video"], horizontal=True, label_visibility="collapsed",
-             disabled=True, help="Versi web baru mendukung gambar. Suara dan video menyusul.")
-    st.markdown('<div class="status">Versi web: gambar dulu. Suara &amp; video tersedia di aplikasi Tkinter.</div>',
-                unsafe_allow_html=True)
+    kind_label = st.radio("Jenis data", list(KINDS), horizontal=True, label_visibility="collapsed")
+    kind = KINDS[kind_label]
 
     sec("KUNCI  (PARAMETER IKEDA MAP)")
     st.text_input("mu", key="k_mu")
@@ -250,48 +248,74 @@ with st.sidebar:
                         'pilih mu lain (lihat tab Analisis Chaos).</div>', unsafe_allow_html=True)
 
     sec("FILE")
-    up = st.file_uploader("File masukan" + (" (foto)" if mode == "encrypt" else " (PNG terenkripsi)"),
-                          type=["png", "jpg", "jpeg", "bmp", "webp"] if mode == "encrypt" else ["png", "bmp"],
-                          label_visibility="collapsed")
+    if kind == "image":
+        types = ["png", "jpg", "jpeg", "bmp", "webp"] if mode == "encrypt" else ["png", "bmp"]
+        hint = "foto" if mode == "encrypt" else "PNG terenkripsi"
+    elif kind == "audio":
+        types, hint = ["wav"], ("WAV (PCM)" if mode == "encrypt" else "WAV terenkripsi")
+    else:
+        types = ["mp4", "avi", "mov", "mkv", "webm"] if mode == "encrypt" else ["avi"]
+        hint = "video" if mode == "encrypt" else "AVI terenkripsi"
+    up = st.file_uploader(f"File masukan ({hint})", type=types, label_visibility="collapsed",
+                          key=f"up_{kind}_{mode}")
+    st.caption(f"File masukan: {hint}")
+    max_frames = 30
+    if kind == "video":
+        max_frames = st.slider("Maks. frame diproses", 1, 150, 30,
+                               help="Server gratis terbatas. Makin banyak frame, makin lama.")
+        st.markdown('<div class="status">Video diproses frame demi frame; keluaran AVI lossless '
+                    '(putar dengan VLC).</div>', unsafe_allow_html=True)
     run = st.button("JALANKAN", type="primary")
 
     if run:
+        limit = {"audio": MAX_AUDIO_MB, "video": MAX_VIDEO_MB}.get(kind)
         if key_err or key is None:
             st.error("Perbaiki kunci terlebih dahulu.")
         elif up is None:
             st.error("Pilih file masukan dulu.")
+        elif limit and up.size > limit * 1024 * 1024:
+            st.error(f"File terlalu besar untuk server gratis (maks. {limit} MB).")
         else:
-            with st.spinner("Memproses..."):
-                try:
-                    res, out_bytes, note = run_process(mode, up.getvalue(), key, method)
-                    st.session_state["res"] = (res, out_bytes, mode, key, note)
-                except Exception as e:  # tampilkan pesan ramah
-                    st.error(f"Gagal memproses: {e}")
+            bar = st.progress(0.0)
+
+            def prog(frac, msg=""):
+                bar.progress(float(min(max(frac, 0.0), 1.0)), text=msg or "Memproses...")
+
+            try:
+                suffix = os.path.splitext(up.name)[1] or ""
+                res, out_bytes, note = run_process(kind, mode, up.getvalue(), key, method, suffix, max_frames, prog)
+                st.session_state["res"] = (res, out_bytes, mode, key, note, kind, up.getvalue(), method)
+            except Exception as e:  # tampilkan pesan ramah
+                st.error(f"Gagal memproses: {e}")
+            bar.empty()
 
     stored = st.session_state.get("res")
     if stored:
-        res_s, out_bytes_s, mode_s, key_s, note_s = stored
-        fname = "terenkripsi.png" if mode_s == "encrypt" else "hasil_dekripsi.png"
-        st.download_button("⬇️ Unduh hasil (PNG)", out_bytes_s, file_name=fname, mime="image/png")
-        st.markdown(f'<div class="status">Selesai dalam {res_s.elapsed:.2f} detik. Kirim kunci '
-                    f'<b>terpisah</b> dari gambar.</div>', unsafe_allow_html=True)
+        res_s, out_bytes_s, mode_s, key_s, note_s, kind_s, _in_bytes, method_s = stored
+        ext, mime = OUT_EXT[kind_s]
+        fname = ("terenkripsi." if mode_s == "encrypt" else "hasil_dekripsi.") + ext
+        st.download_button(f"⬇️ Unduh hasil ({ext.upper()})", out_bytes_s, file_name=fname, mime=mime)
+        st.markdown(f'<div class="status">Selesai dalam {res_s.elapsed:.2f} detik (metode {method_s}). '
+                    f'Kirim kunci <b>terpisah</b> dari filenya.</div>', unsafe_allow_html=True)
         st.code(f"mu={key_s.mu!r}\nx0={key_s.x0!r}\ny0={key_s.y0!r}", language="text")
         if note_s:
             st.markdown(f'<div class="status">{note_s}</div>', unsafe_allow_html=True)
 
-    st.markdown('<div class="status">Simpan sebagai <b>PNG</b>, bukan JPG. Lewat WhatsApp kirim sebagai '
-                '<b>dokumen</b>.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="status">Simpan sebagai <b>PNG</b> / <b>WAV</b> / <b>AVI</b> (lossless), '
+                'bukan JPG/MP3/MP4. Lewat WhatsApp kirim sebagai <b>dokumen</b>.</div>', unsafe_allow_html=True)
 
 # ----------------------------------------------------------------------
 # MAIN
 # ----------------------------------------------------------------------
 stored = st.session_state.get("res")
 shown_mode = stored[2] if stored else mode
-st.markdown(f'<div class="head">{"Enkripsi" if shown_mode == "encrypt" else "Dekripsi"} Citra</div>'
+shown_kind = stored[5] if stored else kind
+st.markdown(f'<div class="head">{"Enkripsi" if shown_mode == "encrypt" else "Dekripsi"} '
+            f'{ {"image": "Citra", "audio": "Suara", "video": "Video"}[shown_kind] }</div>'
             '<div class="headsub">Analisis Numerik Dinamika Ikeda Map dan Pengaruhnya terhadap '
             'Kualitas Enkripsi</div>', unsafe_allow_html=True)
 st.markdown('<div class="edu">Aplikasi ini untuk <b>edukasi</b> (tugas Fisika Komputasi). Enkripsi chaos '
-            'buatan sendiri belum teruji seperti AES, jadi jangan dipakai untuk data rahasia. Foto diproses di '
+            'buatan sendiri belum teruji seperti AES, jadi jangan dipakai untuk data rahasia. Berkas diproses di '
             'server dan tidak disimpan oleh aplikasi ini.</div>', unsafe_allow_html=True)
 
 tab_prev, tab_an, tab_chaos = st.tabs(["Pratinjau", "Analisis", "Analisis Chaos"])
@@ -301,25 +325,41 @@ with tab_prev:
     if not stored:
         placeholder("Hasil pratinjau akan tampil di sini")
     else:
-        res = stored[0]
-        lab_in, lab_out = (("Citra asli", "Citra terenkripsi") if stored[2] == "encrypt"
-                           else ("Citra terenkripsi", "Hasil dekripsi"))
+        res, out_b, mode_p, _k, _n, kind_p, in_b, _m = stored
+        noun = {"image": "Citra", "audio": "Sinyal", "video": "Frame 1"}[kind_p]
+        lab_in, lab_out = ((noun + " asli", noun + " terenkripsi") if mode_p == "encrypt"
+                           else (noun + " terenkripsi", "Hasil dekripsi"))
         fig, ax = plt.subplots(2, 2, figsize=(9, 6.5), constrained_layout=True,
                                gridspec_kw={"height_ratios": [3, 1.6]})
-        for a, im, t in ((ax[0, 0], res.in_prev, lab_in), (ax[0, 1], res.out_prev, lab_out)):
-            a.imshow(im)
-            a.set_title(t)
-            a.axis("off")
+        if kind_p == "audio":
+            for a, sig, t in ((ax[0, 0], res.in_prev, lab_in), (ax[0, 1], res.out_prev, lab_out)):
+                a.plot(np.arange(len(sig)) / res.sr, sig, lw=0.5, color=C["accent"])
+                a.set_title(t)
+                a.set_xlabel("waktu (detik, 8 detik pertama)")
+                a.set_ylim(-1.05, 1.05)
+        else:
+            for a, im, t in ((ax[0, 0], res.in_prev, lab_in), (ax[0, 1], res.out_prev, lab_out)):
+                a.imshow(im)
+                a.set_title(t)
+                a.axis("off")
         for a, h, t in ((ax[1, 0], res.hist_in, "Histogram " + lab_in.lower()),
                         (ax[1, 1], res.hist_out, "Histogram " + lab_out.lower())):
-            a.bar(np.arange(256), h, width=1.0, color=C["accent"])
+            a.bar(np.arange(256), h, width=1.0, color=C["accent2"])
             a.set_title(t)
             a.set_xlim(0, 255)
         st.pyplot(fig)
         plt.close(fig)
-        if stored[2] == "decrypt":
-            st.caption("Jika hasil dekripsi masih tampak acak: kunci salah (walau selisihnya sangat kecil) "
-                       "atau gambar sempat disimpan/dikirim sebagai JPG.")
+        if kind_p == "audio":
+            c1, c2 = st.columns(2)
+            c1.markdown("**Putar masukan**")
+            c1.audio(in_b, format="audio/wav")
+            c2.markdown("**Putar hasil**" + (" (noise keras: kecilkan volume)" if mode_p == "encrypt" else ""))
+            c2.audio(out_b, format="audio/wav")
+        if kind_p == "video":
+            st.caption("Pratinjau menampilkan frame pertama. Putar file AVI hasil dengan VLC.")
+        if mode_p == "decrypt":
+            st.caption("Jika hasil dekripsi masih tampak/terdengar acak: kunci atau metode salah (walau selisih "
+                       "kunci sangat kecil), atau berkas sempat disimpan/dikirim dalam format lossy (JPG/MP3/MP4).")
 
 # ------------------------------- ANALISIS ------------------------------
 with tab_an:
@@ -332,14 +372,15 @@ with tab_an:
         for n in res.notes:
             st.caption(n)
         fig, ax = plt.subplots(1, 2, figsize=(9, 3.2), constrained_layout=True)
-        for a, pr, t in ((ax[0], res.pairs_in, "Korelasi piksel bertetangga: input"),
-                         (ax[1], res.pairs_out, "Korelasi piksel bertetangga: output")):
+        for a, pr, t in ((ax[0], res.pairs_in, "Korelasi tetangga: input"),
+                         (ax[1], res.pairs_out, "Korelasi tetangga: output")):
             a.scatter(pr[0], pr[1], s=2, alpha=0.35, color=C["accent2"])
             a.set_title(t)
-            a.set_xlabel("piksel (x, y)")
-            a.set_ylabel("piksel tetangga kanan")
-            a.set_xlim(0, 255)
-            a.set_ylim(0, 255)
+            a.set_xlabel("nilai sampel/piksel (x)")
+            a.set_ylabel("nilai tetangganya (y)")
+            if stored[5] != "audio":
+                a.set_xlim(0, 255)
+                a.set_ylim(0, 255)
         st.pyplot(fig)
         plt.close(fig)
 
@@ -405,7 +446,7 @@ with tab_chaos:
             st.write("Newton-Raphson tidak menemukan titik tetap pada rentang pencarian.")
 
         # ---- citra uji
-        if mode == "encrypt" and up is not None:
+        if kind == "image" and mode == "encrypt" and up is not None:
             im = Image.open(io.BytesIO(up.getvalue())).convert("RGB")
             im.thumbnail((MAX_SIDE_ANALYSIS, MAX_SIDE_ANALYSIS), Image.LANCZOS)
             test_arr = np.array(im)
@@ -414,7 +455,8 @@ with tab_chaos:
         else:
             test_arr = ca.sample_image(MAX_SIDE_ANALYSIS)
             st.markdown("### 4–5. Sensitivitas kunci dan kualitas enkripsi (citra uji bawaan)")
-            st.caption("Pilih mode Enkripsi dan unggah foto di panel kiri untuk menguji fotomu sendiri.")
+            st.caption("Untuk menguji fotomu sendiri: pilih jenis Gambar + mode Enkripsi dan unggah foto di panel kiri. "
+                       "Sifat chaos (bifurkasi, Lyapunov, titik tetap) sama untuk gambar, suara, dan video.")
         test_arr = np.ascontiguousarray(test_arr)
 
         st.markdown("**4. Sensitivitas kunci:** enkripsi dengan kunci benar, dekripsi dengan kunci yang digeser "
