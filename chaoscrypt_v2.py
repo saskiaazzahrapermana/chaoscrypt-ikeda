@@ -216,7 +216,7 @@ def process_image_v2(mode, in_path, out_path, key: Key, progress=None, nonce=Non
     else:
         ok = np.array_equal(encrypt_core(back, key, nonce), cipher)
     res.metrics.append(("Round-trip dari file", "-", "OK (identik)" if ok else "GAGAL", "harus identik"))
-    res.notes.append("Metode diperkuat: nonce + permutasi + difusi dua arah. Nonce disimpan di baris piksel "
+    res.notes.append("Metode diperkuat: nonce + permutasi + difusi tiga putaran (maju, mundur, maju). Nonce disimpan di baris piksel "
                      "pertama citra sandi; ukuran citra sandi = tinggi asli + 1 baris. "
                      "NPCR/UACI dihitung pada cuplikan 128 px.")
     return res

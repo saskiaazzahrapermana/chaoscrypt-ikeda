@@ -5,3 +5,4 @@ matplotlib
 pandas
 numba
 opencv-python-headless
+reportlab

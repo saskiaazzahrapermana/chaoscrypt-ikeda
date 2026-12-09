@@ -21,6 +21,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import chaos_analysis as ca  # noqa: E402
 import chaos_core as core  # noqa: E402
 import chaoscrypt_v2 as v2  # noqa: E402
+import laporan_pdf  # noqa: E402
 from chaos_core import Key  # noqa: E402
 
 # ----------------------------------------------------------------------
@@ -180,6 +181,24 @@ def placeholder(text):
     st.markdown(f'<div class="placeholder">{text}</div>', unsafe_allow_html=True)
 
 
+def fig_png(fig):
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=170, bbox_inches="tight")
+    return buf.getvalue()
+
+
+def tampil_grafik(fig, blok):
+    """Tampilkan grafik di web sekaligus catat untuk PDF."""
+    blok.append(("gambar", fig_png(fig)))
+    st.pyplot(fig)
+    plt.close(fig)
+
+
+def teks_pdf(blok, jenis, text):
+    blok.append((jenis, text))
+    return text
+
+
 # ----------------------------------------------------------------------
 # State & callback kunci
 # ----------------------------------------------------------------------
@@ -319,6 +338,7 @@ st.markdown('<div class="edu">Aplikasi ini untuk <b>edukasi</b> (tugas Fisika Ko
             'server dan tidak disimpan oleh aplikasi ini.</div>', unsafe_allow_html=True)
 
 tab_prev, tab_an, tab_chaos = st.tabs(["Pratinjau", "Analisis", "Analisis Chaos"])
+pdf_prev, pdf_an, pdf_chaos = [], [], []     # isi untuk PDF
 
 # ------------------------------ PRATINJAU ------------------------------
 with tab_prev:
@@ -347,8 +367,8 @@ with tab_prev:
             a.bar(np.arange(256), h, width=1.0, color=C["accent2"])
             a.set_title(t)
             a.set_xlim(0, 255)
-        st.pyplot(fig)
-        plt.close(fig)
+        pdf_prev.append(("judul", "Pratinjau dan histogram"))
+        tampil_grafik(fig, pdf_prev)
         if kind_p == "audio":
             c1, c2 = st.columns(2)
             c1.markdown("**Putar masukan**")
@@ -363,14 +383,16 @@ with tab_prev:
 
 # ------------------------------- ANALISIS ------------------------------
 with tab_an:
+    slot_an = st.empty()     # tombol simpan PDF
     if not stored:
         placeholder("Tabel dan grafik analisis tampil setelah proses selesai")
     else:
         res = stored[0]
         df = pd.DataFrame(res.metrics, columns=["Metrik", "Input", "Output", "Ideal / Keterangan"])
         st.dataframe(df, hide_index=True)
+        pdf_an += [("judul", "Tabel metrik"), ("tabel", df)]
         for n in res.notes:
-            st.caption(n)
+            st.caption(teks_pdf(pdf_an, "teks", n))
         fig, ax = plt.subplots(1, 2, figsize=(9, 3.2), constrained_layout=True)
         for a, pr, t in ((ax[0], res.pairs_in, "Korelasi tetangga: input"),
                          (ax[1], res.pairs_out, "Korelasi tetangga: output")):
@@ -381,11 +403,15 @@ with tab_an:
             if stored[5] != "audio":
                 a.set_xlim(0, 255)
                 a.set_ylim(0, 255)
-        st.pyplot(fig)
-        plt.close(fig)
+        pdf_an.append(("judul", "Korelasi tetangga"))
+        tampil_grafik(fig, pdf_an)
 
 # --------------------------- ANALISIS CHAOS ----------------------------
 with tab_chaos:
+    slot_chaos = st.empty()     # tombol simpan PDF
+    pdf_chaos += [("teks", "Alur: analisis sistem → pilih parameter chaos → enkripsi → uji hasil"),
+                  ("teks", "Peta Ikeda: t = 0.4 − 6/(1 + x² + y²);  x[n+1] = 1 + μ (x cos t − y sin t);  "
+                           "y[n+1] = μ (x sin t + y cos t)")]
     st.markdown("**Alur:** analisis sistem → pilih parameter chaos → enkripsi → uji hasil")
     st.markdown("Peta Ikeda: $t = 0.4 - \\dfrac{6}{1+x^2+y^2}$, "
                 "$x_{n+1} = 1 + \\mu\\,(x\\cos t - y\\sin t)$, "
@@ -395,6 +421,7 @@ with tab_chaos:
     else:
         # ---- 1-2 dinamika, bifurkasi, Lyapunov
         st.markdown("### 1–2. Atraktor, diagram bifurkasi, dan eksponen Lyapunov")
+        pdf_chaos.append(("judul", "1–2. Atraktor, diagram bifurkasi, dan eksponen Lyapunov"))
         xs, ys, u, uu, xx, lam = cached_dynamics(key.mu, key.x0, key.y0)
         fig = plt.figure(figsize=(10, 5.5), constrained_layout=True)
         gs = fig.add_gridspec(2, 2, width_ratios=[1, 1.5])
@@ -417,33 +444,39 @@ with tab_chaos:
         a2.set_xlabel("mu")
         a2.set_ylabel("Lyapunov")
         a2.legend(fontsize=7, loc="lower right")
-        st.pyplot(fig)
-        plt.close(fig)
+        tampil_grafik(fig, pdf_chaos)
         frac = float((lam[:, 0] > 0.01).mean() * 100)
-        st.caption(f"Garis kuning = mu pada kunci saat ini. Pada rentang 0,3–1,0, {frac:.0f}% titik mu bersifat chaos "
+        st.caption(teks_pdf(pdf_chaos, "teks", f"Garis kuning = mu pada kunci saat ini. Pada rentang 0,3–1,0, {frac:.0f}% titik mu bersifat chaos "
                    "(λ₁ > 0). λ dihitung dengan Jacobian + dekomposisi QR; cek kebenaran: λ₁ + λ₂ = 2 ln mu "
                    "karena det J = mu². Chaos mulai muncul sekitar mu ≈ 0,63, diselingi jendela periodik "
-                   "(λ₁ < 0) yang sebaiknya dihindari.")
+                   "(λ₁ < 0) yang sebaiknya dihindari."))
 
         # ---- 3 titik tetap
         st.markdown("### 3. Titik tetap (Newton-Raphson) dan kestabilannya")
         u_fp = st.slider("Nilai mu untuk titik tetap", 0.30, 1.00, float(min(max(key.mu, 0.3), 1.0)), 0.01)
         fps = cached_fixed_points(float(u_fp))
+        pdf_chaos.append(("judul", f"3. Titik tetap (Newton-Raphson) dan kestabilannya, mu = {u_fp:.2f}"))
         if fps:
             rows = [{"x*": round(r["x"], 10), "y*": round(r["y"], 10),
                      "|λ₁|": round(float(r["modulus"].max()), 4),
                      "|λ₂|": round(float(r["modulus"].min()), 4), "jenis": r["jenis"]} for r in fps]
             st.dataframe(pd.DataFrame(rows), hide_index=True)
-            st.caption("Titik tetap memenuhi (x, y) = F(x, y). Newton-Raphson menyelesaikan G(p) = F(p) − p = 0 "
+            pdf_chaos.append(("tabel", pd.DataFrame(rows)))
+            st.caption(teks_pdf(pdf_chaos, "teks", "Titik tetap memenuhi (x, y) = F(x, y). Newton-Raphson menyelesaikan G(p) = F(p) − p = 0 "
                        "dengan Jacobian J_G = J_F − I. Stabil jika kedua |nilai eigen| < 1. Titik tetap tak stabil "
-                       "(pelana) tidak menarik orbit, sehingga orbit chaos bertahan di sekitarnya.")
+                       "(pelana) tidak menarik orbit, sehingga orbit chaos bertahan di sekitarnya."))
             hist = cached_newton_history(float(u_fp), fps[0]["x"] + 0.3, fps[0]["y"] - 0.3)
             with st.expander("Contoh konvergensi Newton-Raphson (tebakan awal digeser 0,3 dari titik tetap pertama)"):
                 hdf = pd.DataFrame(hist, columns=["iterasi", "x", "y", "|F(p) − p|"])
                 st.dataframe(hdf.style.format({"x": "{:.10f}", "y": "{:.10f}", "|F(p) − p|": "{:.2e}"}),
                              hide_index=True)
+            conv = hdf.copy()
+            for col in ("x", "y"):
+                conv[col] = conv[col].map("{:.10f}".format)
+            conv["|F(p) − p|"] = conv["|F(p) − p|"].map("{:.2e}".format)
+            pdf_chaos += [("teks", "Contoh konvergensi Newton-Raphson (tebakan awal digeser 0,3):"), ("tabel", conv)]
         else:
-            st.write("Newton-Raphson tidak menemukan titik tetap pada rentang pencarian.")
+            st.write(teks_pdf(pdf_chaos, "teks", "Newton-Raphson tidak menemukan titik tetap pada rentang pencarian."))
 
         # ---- citra uji
         if kind == "image" and mode == "encrypt" and up is not None:
@@ -458,6 +491,9 @@ with tab_chaos:
             st.caption("Untuk menguji fotomu sendiri: pilih jenis Gambar + mode Enkripsi dan unggah foto di panel kiri. "
                        "Sifat chaos (bifurkasi, Lyapunov, titik tetap) sama untuk gambar, suara, dan video.")
         test_arr = np.ascontiguousarray(test_arr)
+        sumber = "foto unggahan" if (kind == "image" and mode == "encrypt" and up is not None) else "citra uji bawaan"
+        pdf_chaos += [("judul", f"4. Sensitivitas kunci ({sumber}, {test_arr.shape[1]}×{test_arr.shape[0]} px)"),
+                      ("teks", "Enkripsi dengan kunci benar, dekripsi dengan kunci yang digeser sedikit (δ).")]
 
         st.markdown("**4. Sensitivitas kunci:** enkripsi dengan kunci benar, dekripsi dengan kunci yang digeser "
                     "sedikit (δ). Berhasil hanya jika semua piksel kembali benar.")
@@ -469,16 +505,21 @@ with tab_chaos:
                                   "UACI_vs_asli_%": "UACI vs asli (%)", "dekripsi_berhasil": "dekripsi"})
         st.dataframe(sdf.style.format({"piksel benar (%)": "{:.2f}", "NPCR vs asli (%)": "{:.2f}",
                                        "UACI vs asli (%)": "{:.2f}"}), hide_index=True)
+        sp = sdf.copy()
+        for col in ("piksel benar (%)", "NPCR vs asli (%)", "UACI vs asli (%)"):
+            sp[col] = sp[col].map("{:.2f}".format)
+        pdf_chaos.append(("tabel", sp))
         pn, pu = ca.plaintext_sensitivity(test_arr, key, method)
         if method == "dasar":
-            st.caption(f"Sensitivitas terhadap citra asli (ubah 1 piksel): NPCR = {pn:.4f}%, UACI = {pu:.6f}%. "
+            st.caption(teks_pdf(pdf_chaos, "teks", f"Sensitivitas terhadap citra asli (ubah 1 piksel): NPCR = {pn:.4f}%, UACI = {pu:.6f}%. "
                        "Hampir nol karena cipher XOR tidak punya difusi. Ini keterbatasan metode dasar; "
-                       "metode diperkuat memperbaikinya (lihat tabel perbandingan metode).")
+                       "metode diperkuat memperbaikinya (lihat tabel perbandingan metode)."))
         else:
-            st.caption(f"Sensitivitas terhadap citra asli (ubah 1 piksel): NPCR = {pn:.2f}%, UACI = {pu:.2f}% "
-                       "(ideal 99,61% dan 33,46%): difusi membuat satu piksel memengaruhi seluruh citra sandi.")
+            st.caption(teks_pdf(pdf_chaos, "teks", f"Sensitivitas terhadap citra asli (ubah 1 piksel): NPCR = {pn:.2f}%, UACI = {pu:.2f}% "
+                       "(ideal 99,61% dan 33,46%): difusi membuat satu piksel memengaruhi seluruh citra sandi."))
 
         st.markdown("**5. Hubungan chaos dan kualitas enkripsi:** metrik di beberapa nilai mu")
+        pdf_chaos.append(("judul", "5. Hubungan chaos dan kualitas enkripsi"))
         u_text = st.text_input("Daftar nilai mu (pisahkan dengan koma)", "0.60, 0.70, 0.80, 0.85, 0.90, 0.95, 1.00")
         try:
             u_list = tuple(float(s) for s in u_text.replace(";", ",").split(",") if s.strip())
@@ -501,11 +542,17 @@ with tab_chaos:
                                             "UACI kunci (%)": "{:.4f}", "NPCR citra (%)": "{:.4f}",
                                             "UACI citra (%)": "{:.4f}"}),
                          hide_index=True)
-            st.caption(f"Metode: {method}. NPCR/UACI kunci: antara dua citra sandi dari kunci yang x0-nya berbeda "
+            cp = show.copy()
+            for col in cp.columns:
+                if col != "perilaku":
+                    fmt = "{:.3f}" if col == "mu" else "{:.4f}"
+                    cp[col] = cp[col].map(fmt.format)
+            pdf_chaos.append(("tabel", cp))
+            st.caption(teks_pdf(pdf_chaos, "teks", f"Metode: {method}. NPCR/UACI kunci: antara dua citra sandi dari kunci yang x0-nya berbeda "
                        "10⁻¹⁰. NPCR/UACI citra: antara citra sandi dari citra asli yang beda 1 piksel. "
                        "Ideal: entropi = 8, korelasi ≈ 0, NPCR ≈ 99,61%, UACI ≈ 33,46%. "
                        "Pada mu non-chaos (λ₁ < 0), NPCR/UACI kunci bisa mendekati 0: kunci salah masih "
-                       "bisa mendekripsi.")
+                       "bisa mendekripsi."))
             fig, ax = plt.subplots(1, 3, figsize=(10, 3), constrained_layout=True)
             ax[0].plot(cdf["u"], cdf["lyapunov_1"], "o-", color=C["accent2"])
             ax[0].axhline(0, color=C["danger"], lw=0.8)
@@ -518,8 +565,7 @@ with tab_chaos:
             ax[2].set_title("NPCR (%)")
             for a in ax:
                 a.set_xlabel("mu")
-            st.pyplot(fig)
-            plt.close(fig)
+            tampil_grafik(fig, pdf_chaos)
 
         st.markdown("**6. Perbandingan metode dasar (UTS) vs diperkuat (UAS)** pada kunci saat ini")
         mdf = pd.DataFrame(cached_methods(test_arr.tobytes(), test_arr.shape, key.mu, key.x0, key.y0))
@@ -529,6 +575,36 @@ with tab_chaos:
                                   "NPCR_citra_%": "NPCR citra (%)", "UACI_citra_%": "UACI citra (%)",
                                   "piksel_benar_kunci_salah_%": "piksel benar, kunci salah 1e-10 (%)"})
         st.dataframe(mdf.style.format({c: "{:.4f}" for c in mdf.columns if c != "metode"}), hide_index=True)
-        st.caption("Metode dasar unggul pada sensitivitas kunci tetapi gagal pada sensitivitas citra "
+        mp = mdf.copy()
+        for col in mp.columns:
+            if col != "metode":
+                mp[col] = mp[col].map("{:.4f}".format)
+        pdf_chaos += [("judul", "6. Perbandingan metode dasar (UTS) vs diperkuat (UAS)"), ("tabel", mp)]
+        st.caption(teks_pdf(pdf_chaos, "teks", "Metode dasar sudah baik pada sensitivitas kunci tetapi gagal pada sensitivitas citra "
                    "(NPCR/UACI citra ≈ 0). Metode diperkuat memenuhi kedua-duanya, dan sumber acaknya "
-                   "tetap Ikeda Map.")
+                   "tetap Ikeda Map."))
+
+# ------------------------------ SIMPAN PDF -----------------------------
+NAMA_METODE = {"dasar": "Dasar (UTS)", "diperkuat": "Diperkuat (UAS)"}
+
+
+def info_kunci(k):
+    return f"Kunci: mu = {k.mu!r}, x0 = {k.x0!r}, y0 = {k.y0!r}"
+
+
+if stored:
+    an_lengkap = pdf_prev + pdf_an
+    info_an = [f"Proses: {'Enkripsi' if stored[2] == 'encrypt' else 'Dekripsi'} "
+               f"{ {'image': 'citra', 'audio': 'suara', 'video': 'video'}[stored[5]] }, metode {NAMA_METODE[stored[7]]}",
+               info_kunci(stored[3])]
+    slot_an.download_button("📄 Simpan semua Analisis (PDF)",
+                            laporan_pdf.buat_pdf("Laporan Analisis ChaosCrypt", info_an, an_lengkap),
+                            file_name="analisis_chaoscrypt.pdf", mime="application/pdf")
+if key is not None:
+    info_ch = [f"Metode: {NAMA_METODE[method]}", info_kunci(key)]
+    slot_chaos.download_button("📄 Simpan semua Analisis Chaos (PDF)",
+                              laporan_pdf.buat_pdf("Laporan Analisis Chaos Ikeda Map", info_ch, pdf_chaos),
+                              file_name="analisis_chaos.pdf", mime="application/pdf")
+
+st.markdown('<div style="text-align:center;font-size:.72rem;color:#5b6482;margin-top:32px">'
+            f'{laporan_pdf.FOOTER}</div>', unsafe_allow_html=True)
